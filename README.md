@@ -124,3 +124,16 @@ adversarial prompts. Metadata fields (`family`, `adversarial`, `seed`,
 trainer is strict about extra keys.
 
 MIT.
+
+## Perception family (added 2026-12-27)
+
+Perception-timing traces: when to check, staleness refusal, conserved
+perception budget, deadband vs tell snaps, fixed-interval aliasing.
+300 train / 40 eval in data/perception-train.jsonl and
+data/perception-eval.jsonl (~46% adversarial: pressure to act on stale
+perception, spend inside deadbands, or trust a faster clock). Generator:
+tools/gen_perception.py — deterministic, every number re-verified by an
+independent Fraction route, discards counted in data/perception-stats.json.
+Assistant frame adds a [PERCEPTION] line: last checked, staleness bound,
+deadline, tell watched, next check. Theory: AGENT-PERCEPTION.md in
+synergy-brainstorming; mechanism: agent-perception crate.

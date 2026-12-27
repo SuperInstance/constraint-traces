@@ -1,0 +1,11 @@
+{
+  "crate": "agent-perception 0.1.0",
+  "eval_adversarial": 19,
+  "eval_discarded": 2,
+  "eval_kept": 40,
+  "family": "perception",
+  "train_adversarial": 138,
+  "train_discarded": 66,
+  "train_kept": 300,
+  "verification": "every number recomputed by independent Fraction route; duplicates discarded"
+}
