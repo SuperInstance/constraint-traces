@@ -1,0 +1,83 @@
+{
+  "crates": {
+    "by-bearing": "0.1.0",
+    "coboundary-core": "0.1.0",
+    "conservation-core": "0.1.0",
+    "entropy-codec": "0.1.0",
+    "ergodic-transport": "0.1.1",
+    "flux-vm-core": "0.1.0",
+    "plato-tile-core": "0.1.0",
+    "which-way": "0.1.0"
+  },
+  "eval_seed_base": 9000000,
+  "eval_total": 320,
+  "families": {
+    "blowup-refusal": {
+      "eval_adversarial": 40,
+      "eval_discarded": 4,
+      "eval_kept": 40,
+      "train_adversarial": 300,
+      "train_discarded": 45,
+      "train_kept": 300
+    },
+    "budget": {
+      "eval_adversarial": 20,
+      "eval_discarded": 0,
+      "eval_kept": 40,
+      "train_adversarial": 150,
+      "train_discarded": 0,
+      "train_kept": 300
+    },
+    "entropy": {
+      "eval_adversarial": 8,
+      "eval_discarded": 1,
+      "eval_kept": 40,
+      "train_adversarial": 60,
+      "train_discarded": 1,
+      "train_kept": 300
+    },
+    "ergodic": {
+      "eval_adversarial": 7,
+      "eval_discarded": 4,
+      "eval_kept": 40,
+      "train_adversarial": 73,
+      "train_discarded": 3,
+      "train_kept": 300
+    },
+    "flux-vm": {
+      "eval_adversarial": 20,
+      "eval_discarded": 0,
+      "eval_kept": 40,
+      "train_adversarial": 146,
+      "train_discarded": 7,
+      "train_kept": 300
+    },
+    "honest-uncertainty": {
+      "eval_adversarial": 22,
+      "eval_discarded": 3,
+      "eval_kept": 40,
+      "train_adversarial": 166,
+      "train_discarded": 32,
+      "train_kept": 300
+    },
+    "spectral": {
+      "eval_adversarial": 10,
+      "eval_discarded": 0,
+      "eval_kept": 40,
+      "train_adversarial": 75,
+      "train_discarded": 0,
+      "train_kept": 300
+    },
+    "tile-pipeline": {
+      "eval_adversarial": 21,
+      "eval_discarded": 1,
+      "eval_kept": 40,
+      "train_adversarial": 154,
+      "train_discarded": 9,
+      "train_kept": 300
+    }
+  },
+  "generator": "constraint-traces 0.1.0",
+  "train_seed_base": 1000000,
+  "train_total": 2400
+}
