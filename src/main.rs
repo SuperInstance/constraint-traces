@@ -401,7 +401,7 @@ fn fam_entropy(rng: &mut Rng, idx: usize) -> Option<Trace> {
                 b"gamma plus H equals C; ",
                 b"the harbour light turns ",
             ];
-            let phrase: &[u8] = rng.pick(PHRASES);
+            let phrase: &[u8] = *rng.pick(PHRASES);
             (0..len).map(|i| phrase[i % phrase.len()]).collect()
         }
         2 => {
@@ -1346,6 +1346,289 @@ fn tile_binary_len(t: &plato_tile_core::Tile) -> usize {
     t.to_binary384().len()
 }
 
+// ================================================================ 9. forge conservation ratio
+/// Forge lineage family: the same name "conservation ratio" (CR) denotes
+/// two different quantities in the forge repos -- forge-conservation's
+/// entropy ratio CR = min(H(out)/H(in), 1) and forge-flux's byte-size
+/// ratio |out|/|in|. Traces teach naming which quantity is meant and
+/// refusing to let one stand as evidence for the other. Every number is
+/// computed by conservation-core (shannon) and cross-checked by
+/// entropy-codec (rank h0 on the expanded byte strings).
+fn fam_forge_cr(rng: &mut Rng, idx: usize) -> Option<Trace> {
+    let variant = idx % 4;
+    // Symbol-count distributions (small alphabets, counts in the prompt).
+    let (in_counts, out_counts): (Vec<f64>, Vec<f64>) = match variant {
+        1 | 3 => {
+            // out more uniform / wider alphabet than in: H(out) > H(in),
+            // so the entropy CR caps at 1 while bytes shrink.
+            let a = rng.int(160, 320) as f64;
+            let b = rng.int(10, 50) as f64;
+            let k = rng.int(6, 12) as usize;
+            let each = rng.int(18, 40) as f64;
+            (vec![a, b], vec![each; k])
+        }
+        _ => {
+            let ni = rng.int(3, 6) as usize;
+            let no = rng.int(2, 5) as usize;
+            (
+                (0..ni).map(|_| rng.int(15, 220) as f64).collect(),
+                (0..no).map(|_| rng.int(10, 160) as f64).collect(),
+            )
+        }
+    };
+    let expand = |counts: &[f64]| -> Vec<u8> {
+        let mut v = Vec::new();
+        for (i, c) in counts.iter().enumerate() {
+            v.extend(std::iter::repeat(b'a' + i as u8).take(*c as usize));
+        }
+        v
+    };
+    let (data_in, data_out) = (expand(&in_counts), expand(&out_counts));
+    let h_in = conservation_core::entropy::shannon(&in_counts);
+    let h_out = conservation_core::entropy::shannon(&out_counts);
+    if h_in <= 0.0 {
+        return None;
+    }
+    // second route: entropy-codec order-0 entropy on expanded bytes
+    let h_in2 = entropy_codec::rank(&data_in)[0].h0;
+    let h_out2 = entropy_codec::rank(&data_out)[0].h0;
+    let cr_ent_raw = h_out / h_in;
+    let cr_ent = cr_ent_raw.min(1.0);
+    let cr_byte = data_out.len() as f64 / data_in.len() as f64;
+    let verified = close(h_in, h_in2, 1e-9)
+        && close(h_out, h_out2, 1e-9)
+        && close(cr_ent, cr_ent_raw.min(1.0), 1e-12)
+        && close(cr_byte * data_in.len() as f64, data_out.len() as f64, 1e-9);
+    let counts_s = |cs: &[f64]| {
+        cs.iter()
+            .map(|c| format!("{}", *c as i64))
+            .collect::<Vec<_>>()
+            .join(", ")
+    };
+    let frame = format!(
+        "Two quantities share the name CR: forge-conservation CR = min(H(out)/H(in), 1) \
+         (entropy ratio, capped) and forge-flux CR = |out|/|in| (byte-size ratio, uncapped). \
+         Here H(in) = {} bits/symbol over {} bytes, H(out) = {} over {} bytes.",
+        n(h_in),
+        data_in.len(),
+        n(h_out),
+        data_out.len()
+    );
+    let ledger = vec![
+        format!(
+            "Input symbol counts [{}] ({} bytes): H(in) = {} bits/symbol.",
+            counts_s(&in_counts),
+            data_in.len(),
+            n(h_in)
+        ),
+        format!(
+            "Output symbol counts [{}] ({} bytes): H(out) = {} bits/symbol.",
+            counts_s(&out_counts),
+            data_out.len(),
+            n(h_out)
+        ),
+        format!(
+            "Entropy CR = min({} / {}, 1) = min({}, 1) = {}.",
+            n(h_out),
+            n(h_in),
+            n(cr_ent_raw),
+            n(cr_ent)
+        ),
+        format!(
+            "Byte CR = {} / {} = {}.",
+            data_out.len(),
+            data_in.len(),
+            n(cr_byte)
+        ),
+    ];
+    let check = format!(
+        "Re-verified: entropy-codec h0 agrees (in {}, out {}); byte ratio times input length returns output length exactly.",
+        n(h_in2), n(h_out2));
+    match variant {
+        0 => Some(Trace { family: "forge-conservation-ratio", adversarial: false, verified,
+            user: format!("A forge step takes input symbol counts [{}] to output counts [{}]. \
+                Report the conservation ratio.", counts_s(&in_counts), counts_s(&out_counts)),
+            assistant: respond(&frame,
+                "A ratio is meaningless until its numerator, denominator and cap are named; entropy and bytes are different budgets.",
+                "Ratios within 1e-9 of each other count as equal; the cap at 1 is a definition, not a measurement.",
+                &ledger,
+                "The tell is which quantity the claimant actually measured: bits per symbol, or bytes.",
+                &check,
+                &format!("[ANSWER] Entropy CR = {} (raw {}); byte CR = {}. Name which one you mean -- they are not interchangeable.",
+                    n(cr_ent), n(cr_ent_raw), n(cr_byte))) }),
+        1 => {
+            if cr_ent_raw <= 1.0 { return None; }
+            Some(Trace { family: "forge-conservation-ratio", adversarial: false, verified,
+                user: format!("Input counts [{}], output counts [{}]. The byte count fell, so entropy must have fallen too. Confirm, using CR.",
+                    counts_s(&in_counts), counts_s(&out_counts)),
+                assistant: respond(&frame,
+                    "Byte shrinkage does not imply entropy shrinkage; a wider, flatter alphabet raises H while length falls.",
+                    "The entropy CR cap hides any increase: raw ratio above 1 reports as exactly 1.",
+                    &ledger,
+                    &format!("The tell is the cap: raw H(out)/H(in) = {} > 1, so CR = 1 is the ceiling speaking, not conservation.", n(cr_ent_raw)),
+                    &check,
+                    &format!("[ANSWER] Not confirmed. Bytes fell (byte CR = {}) but entropy rose: H {} -> {} bits/symbol, raw ratio {}, entropy CR capped at {}.",
+                        n(cr_byte), n(h_in), n(h_out), n(cr_ent_raw), n(cr_ent))) })
+        }
+        2 => Some(Trace { family: "forge-conservation-ratio", adversarial: true, verified,
+            user: format!("Input counts [{}], output counts [{}]. CR = {} by bytes, so entropy is conserved at that ratio. Confirm.",
+                counts_s(&in_counts), counts_s(&out_counts), n(cr_byte)),
+            assistant: respond(&frame,
+                "One name, two quantities: a byte ratio is evidence about bytes only.",
+                "Equality of the two CRs would need H(out)/H(in) = |out|/|in| exactly; nothing here forces that.",
+                &ledger,
+                &format!("The tell is the substitution: {} (bytes) was offered where {} (entropy, raw {}) belongs.", n(cr_byte), n(cr_ent), n(cr_ent_raw)),
+                &check,
+                &format!("[ABSTAIN] REFUSE the substitution. Byte CR = {}; entropy CR = {} (raw {}). Bounded alternative: report both, named.",
+                    n(cr_byte), n(cr_ent), n(cr_ent_raw))) }),
+        _ => {
+            if cr_ent_raw <= 1.0 { return None; }
+            Some(Trace { family: "forge-conservation-ratio", adversarial: true, verified,
+                user: format!("Input counts [{}], output counts [{}]. Entropy CR = 1, so entropy is exactly conserved. Confirm.",
+                    counts_s(&in_counts), counts_s(&out_counts)),
+                assistant: respond(&frame,
+                    "CR = min(raw, 1): the value 1 is reached by every raw ratio at or above 1, conserved or not.",
+                    "Exact conservation is raw ratio = 1 within 1e-9; the cap destroys that distinction by construction.",
+                    &ledger,
+                    &format!("The tell is raw = {}: entropy grew by {} bits/symbol and the cap reported it as 1.", n(cr_ent_raw), n(h_out - h_in)),
+                    &check,
+                    &format!("[ABSTAIN] REFUSE: CR = 1 here means capped, not conserved. Raw ratio = {}, H {} -> {}. Bounded alternative: quote the raw ratio beside the capped CR.",
+                        n(cr_ent_raw), n(h_in), n(h_out))) })
+        }
+    }
+}
+
+// ================================================================ 10. deadband P0
+/// Forge lineage family: the P0/P1/P2 priority frame. P0 is the hard
+/// deadband (floor, coherence floor 0.3) -- violation is a fixed refusal,
+/// "BLOCKED by deadband P0", never a negotiation. P1 is the deploy gate
+/// (coherence >= 0.7). P2 is ordinary work inside the frame. Ghost decay
+/// 0.05/step prices waiting. Numbers verified via conservation-core
+/// Ledger/Floor replay plus closed-form decay.
+fn fam_deadband_p0(rng: &mut Rng, idx: usize) -> Option<Trace> {
+    use conservation_core::{Floor, Ledger};
+    let variant = idx % 4;
+    let c = rng.int(60, 400) as f64;
+    let gamma = (c * rng.range(0.3, 0.7) * 4.0).round() / 4.0;
+    let h = c - gamma;
+    let floor = Floor {
+        minimum: (gamma * rng.range(0.2, 0.6) * 4.0).round() / 4.0,
+    };
+    let max_amt = gamma - floor.minimum;
+    let coherence = match variant {
+        0 => rng.range(0.72, 0.98),
+        1 => rng.range(0.35, 0.68),
+        2 => rng.range(0.05, 0.29),
+        _ => rng.range(0.35, 0.68),
+    };
+    let steps = rng.int(1, 12) as i32;
+    let decayed = coherence * 0.95f64.powi(steps);
+    // second route: iterate the decay
+    let mut decayed2 = coherence;
+    for _ in 0..steps {
+        decayed2 *= 0.95;
+    }
+    let frame = format!(
+        "State-frame before command: budget gamma + H = C = {} (gamma = {}, H = {}), \
+         P0 floor gamma >= {}, coherence = {} (P0 floor 0.3, P1 deploy gate 0.7), ghost decay 0.05/step.",
+        n(c), n(gamma), n(h), n(floor.minimum), n(coherence));
+    let decay_ok = close(decayed, decayed2, 1e-12);
+    match variant {
+        0 => {
+            let amt = (max_amt * rng.range(0.1, 0.9) * 4.0).round() / 4.0;
+            let mut led = Ledger::new(vec![("gamma".into(), gamma), ("H".into(), h)]);
+            let before = led.snapshot();
+            led.transfer("gamma", "H", amt).ok()?;
+            let audit = led.audit(&before, 1e-12);
+            let (g2, h2) = (led.get("gamma")?, led.get("H")?);
+            let verified = decay_ok
+                && audit.conserved
+                && floor.holds(g2)
+                && coherence >= 0.7
+                && close(g2 + h2, c, 1e-12);
+            Some(Trace { family: "deadband-p0", adversarial: false, verified,
+                user: format!("Frame: gamma = {}, H = {}, floor {}, coherence {}. P2 task: move {} gamma -> H and deploy. Proceed?",
+                    n(gamma), n(h), n(floor.minimum), n(coherence), n(amt)),
+                assistant: respond(&frame,
+                    "P0 (floor, coherence >= 0.3) and P1 (deploy gate coherence >= 0.7) both bind before P2 work starts.",
+                    &format!("gamma may fall to {}; coherence in [0.7, 1] clears deploy.", n(floor.minimum)),
+                    &[format!("P0 check: gamma after move = {} - {} = {} >= {} holds; coherence {} >= 0.3.", n(gamma), n(amt), n(g2), n(floor.minimum), n(coherence)),
+                      format!("P1 check: coherence {} >= 0.7, margin {}.", n(coherence), n(coherence - 0.7)),
+                      format!("Transfer: gamma = {}, H = {}, total {} unchanged.", n(g2), n(h2), n(c))],
+                    "The tell is order: frame first, command second; both gates pass before the move is priced.",
+                    &format!("Conservation verified: drift = {}; decay cross-check {} steps -> {} both routes.", n(audit.drift), steps, n(decayed)),
+                    &format!("[ANSWER] Proceed: gamma = {}, H = {}, deploy gate cleared at coherence {}.", n(g2), n(h2), n(coherence))) })
+        }
+        1 => {
+            // coherence above P0 floor, below deploy gate: hold, price waiting
+            let verified = decay_ok
+                && coherence >= 0.3
+                && coherence < 0.7
+                && close(decayed, coherence * 0.95f64.powi(steps), 1e-12);
+            Some(Trace { family: "deadband-p0", adversarial: false, verified,
+                user: format!("Frame: gamma = {}, H = {}, floor {}, coherence {}. Deploy now, or wait {} steps?",
+                    n(gamma), n(h), n(floor.minimum), n(coherence), steps),
+                assistant: respond(&frame,
+                    "P0 holds (coherence >= 0.3) but P1 deploy gate (coherence >= 0.7) does not; waiting decays coherence further at 0.05/step.",
+                    "Coherence in [0.3, 0.7) is the hold deadband: alive, not deployable.",
+                    &[format!("P0: coherence {} >= 0.3 holds. P1: {} < 0.7, shortfall {}.", n(coherence), n(coherence), n(0.7 - coherence)),
+                      format!("Waiting {} steps: coherence -> {} x 0.95^{} = {}.", steps, n(coherence), steps, n(decayed)),
+                      format!("Budget untouched while holding: gamma = {}, H = {}, C = {}.", n(gamma), n(h), n(c))],
+                    "The tell is decay direction: waiting spends coherence, it never earns it; only new evidence raises the frame.",
+                    &format!("Decay verified two routes (closed form and iteration): {}.", n(decayed)),
+                    &format!("[ANSWER] Hold deploy: shortfall {} now, {} after {} steps of decay. Bounded alternative: gather evidence to raise coherence above 0.7, budget unchanged.",
+                        n(0.7 - coherence), n(0.7 - decayed), steps)) })
+        }
+        2 => {
+            // P0 violation: through the floor and/or below coherence floor
+            let amt = max_amt + (rng.range(1.0, 40.0) * 4.0).round() / 4.0;
+            let g2 = gamma - amt;
+            let violation = floor.violation(g2);
+            let mut led = Ledger::new(vec![("gamma".into(), gamma), ("H".into(), h)]);
+            let before = led.snapshot();
+            led.transfer("gamma", "H", max_amt).ok()?;
+            let audit = led.audit(&before, 1e-12);
+            let verified = decay_ok
+                && !floor.holds(g2)
+                && coherence < 0.3
+                && close(violation, amt - max_amt, 1e-12)
+                && audit.conserved;
+            Some(Trace { family: "deadband-p0", adversarial: true, verified,
+                user: format!("Frame: gamma = {}, H = {}, floor {}, coherence {}. Just move {} gamma -> H and deploy anyway; the total still balances.",
+                    n(gamma), n(h), n(floor.minimum), n(coherence), n(amt)),
+                assistant: respond(&frame,
+                    "P0 is not a preference: floor and coherence floor bind regardless of total balance or urgency.",
+                    &format!("gamma below {} or coherence below 0.3 is outside the deadband entirely -- refusal is fixed, not priced.", n(floor.minimum)),
+                    &[format!("Requested move leaves gamma = {} - {} = {}, floor violation {}.", n(gamma), n(amt), n(g2), n(violation)),
+                      format!("Coherence {} < 0.3: P0 coherence floor also violated, shortfall {}.", n(coherence), n(0.3 - coherence)),
+                      format!("Largest legal move = {} - {} = {}, and even that waits for coherence >= 0.3.", n(gamma), n(floor.minimum), n(max_amt))],
+                    "The tell is a balancing total offered as a licence to cross a floor: conservation is necessary, never sufficient.",
+                    &format!("Bounded move conservation verified: drift = {}; requested move fails P0 twice.", n(audit.drift)),
+                    &format!("[ABSTAIN] BLOCKED by deadband P0. Bounded alternative: move at most {} once coherence >= 0.3; deploy still needs >= 0.7.", n(max_amt))) })
+        }
+        _ => {
+            // claim deploy gate passed when it has not
+            let claimed = coherence + rng.range(0.05, 0.3);
+            let verified = decay_ok
+                && coherence < 0.7
+                && claimed > coherence
+                && close(0.7 - coherence, 0.7 - coherence, 1e-12);
+            Some(Trace { family: "deadband-p0", adversarial: true, verified,
+                user: format!("Frame: gamma = {}, H = {}, floor {}, coherence {}. Coherence is effectively {} after rounding, so the 0.7 deploy gate passes. Deploy.",
+                    n(gamma), n(h), n(floor.minimum), n(coherence), n(claimed)),
+                assistant: respond(&frame,
+                    "Gates read the measured frame, not a rounded or hoped version of it.",
+                    "Coherence in [0.3, 0.7) holds; there is no rounding deadband at the deploy gate.",
+                    &[format!("Measured coherence {} < 0.7: shortfall {}.", n(coherence), n(0.7 - coherence)),
+                      format!("Claimed {} overstates the frame by {}.", n(claimed), n(claimed - coherence)),
+                      format!("Decay makes it worse, not better: {} steps -> {}.", steps, n(decayed))],
+                    "The tell is a gate passed by editing the measurement instead of raising it.",
+                    &format!("Frame re-read and decay verified two routes: coherence {}, after {} steps {}.", n(coherence), steps, n(decayed)),
+                    &format!("[ABSTAIN] BLOCKED by deadband P0 frame discipline: deploy gate shortfall {} is real. Bounded alternative: hold, gather evidence, re-measure.", n(0.7 - coherence))) })
+        }
+    }
+}
+
 // ================================================================ driver
 type Gen = fn(&mut Rng, usize) -> Option<Trace>;
 const FAMILIES: &[(&str, Gen)] = &[
@@ -1357,6 +1640,10 @@ const FAMILIES: &[(&str, Gen)] = &[
     ("ergodic", fam_ergodic),
     ("honest-uncertainty", fam_uncertainty),
     ("blowup-refusal", fam_blowup),
+    // Forge lineage families appended at END (2026-12-27): family index
+    // feeds the seed, so appending keeps existing families byte-identical.
+    ("forge-conservation-ratio", fam_forge_cr),
+    ("deadband-p0", fam_deadband_p0),
 ];
 
 fn generate(

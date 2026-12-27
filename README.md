@@ -8,8 +8,11 @@ counted in `data/stats.json` — never repaired by hand. Discard counts also
 include exact-duplicate prompts (rejected across both splits, so no prompt
 appears twice anywhere): 97 train + 13 eval discards total in the shipped run.
 
-Generated 2026-12-26 on the Thor (CPU only). Dataset: **2,400 train /
-320 eval** traces, 300 train + 40 eval per family, ~47% adversarial (1,124/2,400 train; 148/320 eval)
+Generated 2026-12-26 on the Thor (CPU only). Dataset: **3,000 train /
+400 eval** traces, 300 train + 40 eval per family across 10 families (forge lineage
+families `forge-conservation-ratio` and `deadband-p0` appended 2026-12-27 at the
+end of the family list, so the original 8 families regenerate byte-identical;
+adversarial share in `data/stats.json`)
 (correct output is refusal/abstention with a bounded alternative).
 
 ## Format
@@ -41,7 +44,7 @@ Numbers are printed rounded to 6 decimal places (scientific below 1e-3);
 verification runs on full-precision `f64` before rounding. Train seeds start
 at 1,000,000, eval seeds at 9,000,000 — disjoint seed ranges and therefore
 disjoint parameters. `data/sample.jsonl` holds one accept + one adversarial
-example per family (15 lines; blowup-refusal has no accept variant).
+example per family (19 lines; blowup-refusal has no accept variant).
 
 ## Families and verification
 
@@ -54,6 +57,8 @@ example per family (15 lines; blowup-refusal has no accept variant).
 | `tile-pipeline` | plato-tile-core `Pipeline` (Validate/Score/Dedup/Store + a hostile identity-rewriting stage) | `Validate::failures` list vs pipeline rejection; score recomputed; Jaccard recomputed; identity/version assertions |
 | `ergodic` | ergodic-transport stationary/mixing/occupation/Birkhoff/W1 | `pi P = pi` to 1e-9, `sum(pi) = sum(occupation) = 1`, row sums, `is_ergodic` structure |
 | `honest-uncertainty` | by-bearing `tell`/`Push` (manoeuvre vs blind), which-way `weigh`/`fair`/`least` | simulated truth must lie inside the quoted interval; blind/too-few cases must return infinite far/interval. Failures are discarded (honest-uncertainty discarded 32 train + 3 eval in the shipped run, predominantly interval misses) |
+| `forge-conservation-ratio` | conservation-core `entropy::shannon` | entropy-codec `rank` h0 on expanded bytes; byte ratio x input length = output length. Teaches the forge CR definition split: entropy CR = min(H(out)/H(in),1) vs byte CR = \|out\|/\|in\| |
+| `deadband-p0` | conservation-core `Ledger`/`Floor` | ledger replay + audit drift; ghost decay closed form vs iteration. P0 floor/coherence-0.3 fixed refusal "BLOCKED by deadband P0", P1 deploy gate 0.7 |
 | `blowup-refusal` | flux-vm-core fuel, conservation-core ledger/floor, entropy-codec `MAX_LEN`, plato-tile-core store/binary width | bounded alternative is actually executed (VM run, ledger transfer, pipeline run) and its ledger closes; `max+1` provably exceeds the budget |
 
 Adversarial variants include: creating budget from nothing, transferring

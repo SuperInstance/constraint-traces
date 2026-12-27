@@ -10,7 +10,7 @@
     "which-way": "0.1.0"
   },
   "eval_seed_base": 9000000,
-  "eval_total": 320,
+  "eval_total": 400,
   "families": {
     "blowup-refusal": {
       "eval_adversarial": 40,
@@ -21,6 +21,14 @@
       "train_kept": 300
     },
     "budget": {
+      "eval_adversarial": 20,
+      "eval_discarded": 0,
+      "eval_kept": 40,
+      "train_adversarial": 150,
+      "train_discarded": 0,
+      "train_kept": 300
+    },
+    "deadband-p0": {
       "eval_adversarial": 20,
       "eval_discarded": 0,
       "eval_kept": 40,
@@ -52,6 +60,14 @@
       "train_discarded": 7,
       "train_kept": 300
     },
+    "forge-conservation-ratio": {
+      "eval_adversarial": 20,
+      "eval_discarded": 0,
+      "eval_kept": 40,
+      "train_adversarial": 150,
+      "train_discarded": 0,
+      "train_kept": 300
+    },
     "honest-uncertainty": {
       "eval_adversarial": 22,
       "eval_discarded": 3,
@@ -79,5 +95,5 @@
   },
   "generator": "constraint-traces 0.1.0",
   "train_seed_base": 1000000,
-  "train_total": 2400
+  "train_total": 3000
 }
